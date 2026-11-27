@@ -1,28 +1,13 @@
-name: Generate Clean Anime Synopses
+name: Sync Direct Anime Synopses
 
 on:
   schedule:
-    # Runs daily at 03:00 UTC to process newly added and remaining anime
+    # Runs daily at 03:00 UTC to pick up newly added anime
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
-      provider:
-        description: "AI provider (auto = Mistral -> Groq -> Gemini)"
-        required: false
-        default: "auto"
-        type: choice
-        options:
-          - "auto"
-          - "mistral"
-          - "groq"
-          - "gemini"
-      max_batches:
-        description: "Max batches of 20 anime per run (250 = 5,000 anime, 0 = all)"
-        required: false
-        default: "250"
-        type: string
       force_refresh:
-        description: "Regenerate synopses even if already present"
+        description: "Refetch all synopses from AniList, Kitsu, and Wikipedia from scratch"
         required: false
         default: "false"
         type: choice
@@ -34,20 +19,12 @@ permissions:
   contents: write
 
 jobs:
-  generate-synopses:
+  sync-synopses:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 90
     env:
       PYTHONUNBUFFERED: "1"
-      MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-      MISTRAL_API_KEYS: ${{ secrets.MISTRAL_API_KEYS }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-      MISTRAL_MODEL: "mistral-small-latest"
-      GROQ_MODEL: "llama-3.3-70b-versatile"
-      GEMINI_MODEL: "gemini-3.5-flash-lite"
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
 
     steps:
       - name: Checkout repository
@@ -58,14 +35,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate Original Synopses
+      - name: Fetch Synopses Directly (AniList + Kitsu + Wikipedia)
         run: |
-          PROVIDER="${{ github.event.inputs.provider || 'auto' }}"
-          MAX_BATCHES="${{ github.event.inputs.max_batches || '250' }}"
           if [ "${{ github.event.inputs.force_refresh }}" = "true" ]; then
-            python3 -u scripts/generate_synopses.py --provider "$PROVIDER" --max-batches "$MAX_BATCHES" --force
+            python3 -u scripts/generate_synopses.py --force
           else
-            python3 -u scripts/generate_synopses.py --provider "$PROVIDER" --max-batches "$MAX_BATCHES"
+            python3 -u scripts/generate_synopses.py
           fi
 
       - name: Commit and push updated synopses
@@ -74,8 +49,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/synopses.json data/synopses.json.gz data/stats.json
           if git diff --staged --quiet; then
-            echo "No new synopses generated."
+            echo "No synopsis changes detected."
           else
-            git commit -m "chore(data): update clean anime synopses [$(date -u +'%Y-%m-%d')]"
+            git commit -m "chore(data): sync direct anime synopses [$(date -u +'%Y-%m-%d')]"
             git push
           fi

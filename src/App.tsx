@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Download, FileCode2, FolderGit2, Search, Sparkles } from 'lucide-react';
+import { BookOpen, Check, Copy, Download, FileCode2, FolderGit2, Search } from 'lucide-react';
 import { REPO_FILES, type RepoFileItem } from './data/repoFiles';
 import { buildZipBlob } from './utils/zipBuilder';
 
@@ -7,10 +7,8 @@ interface SynopsisPreviewResult {
   mal_id: number;
   anilist_id: number | null;
   title: string;
-  original_raw_synopsis: string;
-  tagline: string;
   synopsis: string;
-  model: string;
+  source: 'anilist' | 'kitsu' | 'wikipedia' | 'missing';
   updated_at: string;
 }
 
@@ -52,14 +50,14 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'clean-anime-synopses-repo.zip';
+    anchor.download = 'original-anime-synopses-repo.zip';
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
   };
 
-  const runLiveRewrite = async (rawId: string) => {
+  const runLiveLookup = async (rawId: string) => {
     const parsed = Number.parseInt(rawId.trim(), 10);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setError('Enter a valid positive MyAnimeList ID (e.g. 52991).');
@@ -71,7 +69,7 @@ export default function App() {
     setError(null);
 
     try {
-      const resp = await fetch('/api/rewrite-synopsis', {
+      const resp = await fetch('/api/preview-synopsis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ malId: parsed }),
@@ -85,7 +83,7 @@ export default function App() {
       setResult(payload);
     } catch (err) {
       setResult(null);
-      setError(err instanceof Error ? err.message : 'Failed to generate clean synopsis.');
+      setError(err instanceof Error ? err.message : 'Failed to load original synopsis.');
     } finally {
       setLoading(false);
     }
@@ -108,7 +106,7 @@ export default function App() {
               Repository Files
             </a>
             <a href="#tester" className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0">
-              Live Preview
+              Live Inspector
             </a>
             <a href="#setup" className="hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0">
               Setup Guide
@@ -133,38 +131,39 @@ export default function App() {
         <section className="space-y-8">
           <div className="max-w-3xl space-y-4">
             <p className="text-xs font-medium text-emerald-400 tracking-wide">
-              Clean Editorial Descriptions · clix-owner/Resources-Clix
+              Direct Open APIs · AniList + Kitsu + Wikipedia · Zero AI
             </p>
             <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-zinc-50 [text-wrap:balance]">
-              Clean Original Anime Synopses Repository
+              Direct Anime Synopses Repository
             </h1>
             <p className="text-base text-zinc-400 leading-relaxed">
-              Replaces third-party attributed descriptions from <span className="font-mono text-zinc-200">anime_merged.json</span> with
-              fresh, spoiler-free 2–3 sentence editorial synopses and one-line taglines. Prioritizes currently airing and
-              popular anime, saves checkpoints every 10 batches, and resumes daily at 03:00 UTC.
+              Uses <span className="font-mono text-zinc-200">Resources-Clix</span> +{' '}
+              <span className="font-mono text-zinc-200">Fribb/anime-lists</span> strictly as an ID catalog and fetches
+              synopses directly from AniList GraphQL, Kitsu, and Wikipedia (plus optional TMDB), committing daily
+              updates at 03:00 UTC with zero AI or Cloudflare blocks.
             </p>
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 border border-zinc-800 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-zinc-800 bg-zinc-900/40">
             <div className="p-5 space-y-1">
-              <div className="text-xs text-zinc-400">Unique Anime Target</div>
+              <div className="text-xs text-zinc-400">Unique Anime IDs</div>
               <div className="text-2xl font-semibold font-mono tabular-nums text-zinc-50">31,223</div>
-              <div className="text-xs text-zinc-500">Sorted by airing &amp; popularity</div>
+              <div className="text-xs text-zinc-500">AniList + Kitsu + Wikipedia</div>
             </div>
             <div className="p-5 space-y-1">
-              <div className="text-xs text-zinc-400">Batch Size</div>
-              <div className="text-2xl font-semibold font-mono tabular-nums text-zinc-50">20 / req</div>
-              <div className="text-xs text-zinc-500">Mistral default · Groq/Gemini fallback</div>
+              <div className="text-xs text-zinc-400">Required API Keys</div>
+              <div className="text-2xl font-semibold font-mono tabular-nums text-zinc-50">0 Secrets</div>
+              <div className="text-xs text-zinc-500">Optional TMDB_API_KEY fallback</div>
             </div>
             <div className="p-5 space-y-1">
-              <div className="text-xs text-zinc-400">Quota Safe</div>
-              <div className="text-2xl font-semibold font-mono tabular-nums text-zinc-50">10 batches</div>
-              <div className="text-xs text-zinc-500">Checkpoint &amp; auto-commit interval</div>
+              <div className="text-xs text-zinc-400">Checkpointing</div>
+              <div className="text-2xl font-semibold font-mono tabular-nums text-zinc-50">25 batches</div>
+              <div className="text-xs text-zinc-500">50 anime/req · Auto-resumes</div>
             </div>
             <div className="p-5 space-y-1">
               <div className="text-xs text-zinc-400">Daily Schedule</div>
               <div className="text-2xl font-semibold font-mono tabular-nums text-zinc-50">03:00 UTC</div>
-              <div className="text-xs text-zinc-500">Backfills &amp; new releases</div>
+              <div className="text-xs text-zinc-500">New entries fetched in seconds</div>
             </div>
           </div>
         </section>
@@ -175,7 +174,7 @@ export default function App() {
             <div className="space-y-1">
               <h2 className="text-xl font-semibold text-zinc-50">01. Repository Files</h2>
               <p className="text-sm text-zinc-400">
-                Zero external Python dependencies. Ready to push directly to your new GitHub repository.
+                Zero external Python dependencies. Ready to push directly to your GitHub repository.
               </p>
             </div>
             <div className="text-xs font-mono text-zinc-400 tabular-nums">
@@ -242,13 +241,12 @@ export default function App() {
           </div>
         </section>
 
-        {/* Live Synopsis Comparison Tester */}
+        {/* Live Synopsis Inspector */}
         <section id="tester" className="space-y-5">
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-zinc-50">02. Live Original Synopsis Tester</h2>
+            <h2 className="text-xl font-semibold text-zinc-50">02. Live Original Synopsis Inspector</h2>
             <p className="text-sm text-zinc-400">
-              Compare the raw <span className="font-mono text-zinc-300">anime_merged.json</span> description side-by-side
-              with a freshly rewritten clean synopsis.
+              Preview the exact <span className="font-mono text-zinc-300">synopses.json</span> entry saved for any MAL ID.
             </p>
           </div>
 
@@ -257,7 +255,7 @@ export default function App() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  runLiveRewrite(malInput);
+                  runLiveLookup(malInput);
                 }}
                 className="flex items-center gap-3 w-full md:max-w-md"
               >
@@ -278,7 +276,7 @@ export default function App() {
                   disabled={loading}
                   className="px-4 py-2 text-sm font-medium bg-zinc-100 text-zinc-950 rounded-lg hover:bg-zinc-200 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  {loading ? 'Generating...' : 'Generate Clean'}
+                  {loading ? 'Loading...' : 'Inspect Entry'}
                 </button>
               </form>
 
@@ -287,7 +285,7 @@ export default function App() {
                   <button
                     key={preset.malId}
                     type="button"
-                    onClick={() => runLiveRewrite(String(preset.malId))}
+                    onClick={() => runLiveLookup(String(preset.malId))}
                     className="px-2.5 py-1.5 text-xs font-medium bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     {preset.malId} · {preset.label}
@@ -302,45 +300,32 @@ export default function App() {
               </div>
             )}
 
-            {loading && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-pulse">
-                <div className="h-44 bg-zinc-900 rounded-lg border border-zinc-800" />
-                <div className="h-44 bg-zinc-900 rounded-lg border border-zinc-800" />
-              </div>
-            )}
+            {loading && <div className="h-44 bg-zinc-900 rounded-lg border border-zinc-800 animate-pulse" />}
 
             {!loading && !error && !result && (
               <div className="p-8 border border-dashed border-zinc-800 rounded-lg text-center space-y-2">
-                <Sparkles className="w-6 h-6 text-zinc-500 mx-auto" />
+                <BookOpen className="w-6 h-6 text-zinc-500 mx-auto" />
                 <p className="text-sm text-zinc-300 font-medium">Pick an anime preset or enter any MAL ID</p>
                 <p className="text-xs text-zinc-500">
-                  Pulls the entry from Resources-Clix and produces a clean original synopsis + tagline.
+                  Fetches live directly from AniList GraphQL, Kitsu, and Wikipedia without using MAL synopses.
                 </p>
               </div>
             )}
 
             {!loading && result && (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="space-y-1">
                   <div className="text-xs text-zinc-400 font-mono tabular-nums">
-                    MAL #{result.mal_id} · AniList #{result.anilist_id ?? 'N/A'} · Model: {result.model}
+                    MAL #{result.mal_id} · AniList #{result.anilist_id ?? 'N/A'} · Source: {result.source}
                   </div>
                   <h3 className="text-lg font-semibold text-zinc-50">{result.title}</h3>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="p-4 border border-zinc-800 rounded-lg bg-zinc-950/70 space-y-2">
-                    <div className="text-xs font-medium text-zinc-400">Raw Source Description (MAL / ANN)</div>
-                    <p className="text-sm text-zinc-400 leading-relaxed whitespace-pre-line">
-                      {result.original_raw_synopsis || 'No raw synopsis present in source dataset.'}
-                    </p>
-                  </div>
-
-                  <div className="p-4 border border-emerald-900/50 rounded-lg bg-zinc-950 space-y-3">
-                    <div className="text-xs font-medium text-emerald-400">Clean Original Output</div>
-                    <p className="text-sm font-medium text-zinc-100">{result.tagline}</p>
-                    <p className="text-sm text-zinc-300 leading-relaxed">{result.synopsis}</p>
-                  </div>
+                <div className="p-4 border border-emerald-900/50 rounded-lg bg-zinc-950 space-y-2">
+                  <div className="text-xs font-medium text-emerald-400">Direct API Synopsis</div>
+                  <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-line">
+                    {result.synopsis || 'No synopsis returned from AniList, Kitsu, or Wikipedia.'}
+                  </p>
                 </div>
               </div>
             )}
@@ -352,27 +337,24 @@ export default function App() {
           <div className="space-y-1">
             <h2 className="text-xl font-semibold text-zinc-50">03. GitHub Repository Setup</h2>
             <p className="text-sm text-zinc-400">
-              Configure your new GitHub repository to generate and auto-update clean synopses daily.
+              No API keys or AI secrets required. Enable write permissions and run once to sync directly.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/30 space-y-2">
-              <div className="text-sm font-semibold text-zinc-100">1. Push to a Brand New Repo</div>
+              <div className="text-sm font-semibold text-zinc-100">1. Push to Your GitHub Repo</div>
               <p className="text-sm text-zinc-400 leading-relaxed">
                 Push directly from here or click <span className="text-zinc-200 font-medium">Download Repo ZIP</span>{' '}
-                and push to a new GitHub repository. All previous official-links scripts have been removed.
+                and push to your repository.
               </p>
             </div>
 
             <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/30 space-y-2">
-              <div className="text-sm font-semibold text-zinc-100">2. Add MISTRAL_API_KEY Secret</div>
+              <div className="text-sm font-semibold text-zinc-100">2. Zero Required Secrets</div>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Get a free Experiment Plan key (1B tokens/mo) at <span className="text-zinc-200">console.mistral.ai</span>.
-                In GitHub <span className="text-zinc-200">Settings · Secrets and variables · Actions</span>, add{' '}
-                <span className="font-mono text-zinc-200">MISTRAL_API_KEY</span> (and optionally{' '}
-                <span className="font-mono text-zinc-300">GROQ_API_KEY</span> or{' '}
-                <span className="font-mono text-zinc-300">GEMINI_API_KEY</span>).
+                AniList, Kitsu, and Wikipedia require no keys. Optionally add{' '}
+                <span className="font-mono text-zinc-200">TMDB_API_KEY</span> in Secrets for an extra fallback pass.
               </p>
             </div>
 
@@ -386,11 +368,11 @@ export default function App() {
             </div>
 
             <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/30 space-y-2">
-              <div className="text-sm font-semibold text-zinc-100">4. Run &amp; Resume Automatically</div>
+              <div className="text-sm font-semibold text-zinc-100">4. Run &amp; Auto-Update Daily</div>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Trigger <span className="text-zinc-200">Generate Clean Anime Synopses</span> in Actions. Set{' '}
-                <span className="font-mono text-zinc-300">max_batches</span> to <span className="font-mono">250</span>{' '}
-                for ~5,000 anime per run, or <span className="font-mono">0</span> to finish all entries cleanly.
+                Open <span className="text-zinc-200">Actions · Sync Direct Anime Synopses</span> and click{' '}
+                <span className="text-zinc-200">Run workflow</span>. First full sync takes ~20–25 minutes; daily{' '}
+                <span className="font-mono text-zinc-300">03:00 UTC</span> updates finish in seconds.
               </p>
             </div>
           </div>
