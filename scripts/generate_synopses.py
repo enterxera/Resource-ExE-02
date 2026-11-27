@@ -78,6 +78,39 @@ def clean_html_keep_original(text: str) -> str:
     return "\n".join(out_lines).strip()
 
 
+def safe_int(val: Any) -> int | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, int):
+        return val
+    if isinstance(val, float):
+        return int(val)
+    if isinstance(val, str):
+        s = val.strip()
+        if s.isdigit():
+            return int(s)
+    return None
+
+
+def extract_tmdb_ref(val: Any) -> tuple[int, str | None] | None:
+    """Handle int, numeric str, or dicts like {'tv': 30991} / {'movie': [11299]}."""
+    direct = safe_int(val)
+    if direct:
+        return (direct, None)
+    if isinstance(val, dict):
+        for media_type in ("tv", "movie"):
+            raw = val.get(media_type)
+            if isinstance(raw, list) and raw:
+                tid = safe_int(raw[0])
+                if tid:
+                    return (tid, media_type)
+            else:
+                tid = safe_int(raw)
+                if tid:
+                    return (tid, media_type)
+    return None
+
+
 def fetch_catalog() -> dict[int, dict[str, Any]]:
     print(f"[1/5] Downloading master anime ID catalog from {SOURCE_URL} ...")
     req = urllib.request.Request(SOURCE_URL, headers={"User-Agent": USER_AGENT})
@@ -88,20 +121,24 @@ def fetch_catalog() -> dict[int, dict[str, Any]]:
 
     catalog: dict[int, dict[str, Any]] = {}
     for item in data:
-        mal_id = item.get("mal_id")
-        if mal_id is None:
+        if not isinstance(item, dict):
             continue
-        mid = int(mal_id)
+        mid = safe_int(item.get("mal_id"))
+        if mid is None:
+            continue
         if mid not in catalog:
+            tmdb_ref = extract_tmdb_ref(item.get("themoviedb_id"))
+            pop_raw = item.get("popularity")
             catalog[mid] = {
                 "mal_id": mid,
-                "anilist_id": int(item["anilist_id"]) if item.get("anilist_id") else None,
-                "kitsu_id": int(item["kitsu_id"]) if item.get("kitsu_id") else None,
-                "tmdb_id": int(item["themoviedb_id"]) if item.get("themoviedb_id") else None,
-                "format": (item.get("format") or item.get("category") or "").upper(),
-                "title": item.get("title_english") or item.get("title_romaji") or "",
-                "status": (item.get("status") or "").lower(),
-                "popularity": int(item["popularity"]) if isinstance(item.get("popularity"), (int, float)) else 999999,
+                "anilist_id": safe_int(item.get("anilist_id")),
+                "kitsu_id": safe_int(item.get("kitsu_id")),
+                "tmdb_id": tmdb_ref[0] if tmdb_ref else None,
+                "tmdb_type": tmdb_ref[1] if tmdb_ref else None,
+                "format": str(item.get("format") or item.get("category") or "").upper(),
+                "title": str(item.get("title_english") or item.get("title_romaji") or ""),
+                "status": str(item.get("status") or "").lower(),
+                "popularity": int(pop_raw) if isinstance(pop_raw, (int, float)) else 999999,
             }
 
     # Enrich missing cross-reference IDs from Fribb/anime-lists
@@ -110,19 +147,21 @@ def fetch_catalog() -> dict[int, dict[str, Any]]:
         with urllib.request.urlopen(req_fribb, timeout=60) as resp:
             fribb = json.loads(resp.read().decode("utf-8"))
         for row in fribb:
-            mal_id = row.get("mal_id")
-            if not mal_id:
+            if not isinstance(row, dict):
                 continue
-            mid = int(mal_id)
-            if mid not in catalog:
+            mid = safe_int(row.get("mal_id"))
+            if mid is None or mid not in catalog:
                 continue
             entry = catalog[mid]
-            if not entry["anilist_id"] and row.get("anilist_id"):
-                entry["anilist_id"] = int(row["anilist_id"])
-            if not entry["kitsu_id"] and row.get("kitsu_id"):
-                entry["kitsu_id"] = int(row["kitsu_id"])
-            if not entry["tmdb_id"] and row.get("themoviedb_id"):
-                entry["tmdb_id"] = int(row["themoviedb_id"])
+            if not entry["anilist_id"]:
+                entry["anilist_id"] = safe_int(row.get("anilist_id"))
+            if not entry["kitsu_id"]:
+                entry["kitsu_id"] = safe_int(row.get("kitsu_id"))
+            if not entry["tmdb_id"]:
+                tmdb_ref = extract_tmdb_ref(row.get("themoviedb_id"))
+                if tmdb_ref:
+                    entry["tmdb_id"] = tmdb_ref[0]
+                    entry["tmdb_type"] = tmdb_ref[1]
     except Exception as exc:
         print(f"      Note: Fribb enrichment skipped ({exc}).")
 
@@ -517,7 +556,7 @@ def sync_from_tmdb(
 
     for idx, entry in enumerate(missing, start=1):
         tmdb_id = entry["tmdb_id"]
-        kind = "movie" if entry.get("format") == "MOVIE" else "tv"
+        kind = entry.get("tmdb_type") or ("movie" if entry.get("format") == "MOVIE" else "tv")
         for media_type in (kind, "tv" if kind == "movie" else "movie"):
             url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}?api_key={urllib.parse.quote(TMDB_API_KEY)}&language=en-US"
             try:
