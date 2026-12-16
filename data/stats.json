@@ -1,12 +1,12 @@
 {
-  "updated_at": "2026-12-15T04:33:25Z",
+  "updated_at": "2026-12-16T03:39:07Z",
   "source_total_anime": 31323,
-  "total_with_synopsis": 23196,
-  "remaining_without_synopsis": 8127,
-  "coverage_percent": 74.05,
+  "total_with_synopsis": 23197,
+  "remaining_without_synopsis": 8126,
+  "coverage_percent": 74.06,
   "by_source": {
     "anilist": 20057,
-    "kitsu": 3128,
+    "kitsu": 3129,
     "wikipedia": 11
   }
 }
